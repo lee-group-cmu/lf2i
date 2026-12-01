@@ -7,8 +7,7 @@ DESCRIPTION = 'Likelihood-Free Frequentist Inference'
 KEYWORDS = "likelihood-free inference simulator likelihood posterior parameter"
 URL = "https://github.com/lee-group-cmu/lf2i"
 EMAIL = "lee.group.cmu@gmail.com"
-AUTHOR = "Luca Masserano, Niccolò Dalmasso, David Zhao, Rafael Izbicki, James Carzon, Joshua D. Ingram, Ann B. Lee"
-MAINTAINER = "James Carzon"
+AUTHOR = "Luca Masserano, Niccolò Dalmasso, David Zhao, Rafael Izbicki, Ann B. Lee"
 REQUIRES_PYTHON = ">=3.9.0, <3.12"
 
 REQUIRED = [
@@ -61,14 +60,13 @@ except FileNotFoundError:
 
 setup(
     name=NAME,
-    version="0.4.2",
+    version="0.3.1",
     description=DESCRIPTION,
     keywords=KEYWORDS,
     long_description=long_description,
     long_description_content_type="text/markdown",
     author=AUTHOR,
     author_email=EMAIL,
-    maintainer=MAINTAINER,
     python_requires=REQUIRES_PYTHON,
     url=URL,
     packages=find_packages(where="src", exclude=("tests",)),
