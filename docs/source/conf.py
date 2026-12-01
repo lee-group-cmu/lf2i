@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.abspath("src"))
 
 project = 'LF2I'
 copyright = '2026, lee-group-cmu'
-author = 'Luca Masserano, Niccolò Dalmasso, David Zhao, Rafael Izbicki, Ann B. Lee'
-release = '0.4.1'
+author = 'Luca Masserano, Niccolò Dalmasso, David Zhao, Rafael Izbicki, James Carzon, Joshua D. Ingram, Ann B. Lee'
+release = '0.4.2'
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
