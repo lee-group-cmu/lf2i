@@ -5,7 +5,7 @@
     <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../../../genindex.html"><link rel="search" title="Search" href="../../../../search.html">
 
     <!-- Generated with Sphinx 9.0.4 and Furo 2025.12.19 -->
-        <title>lf2i.estimators.torch_utils.quantile_regressor - LF2I 0.4.1 documentation</title>
+        <title>lf2i.estimators.torch_utils.quantile_regressor - LF2I 0.4.2 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -160,7 +160,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../../../../index.html"><div class="brand">LF2I 0.4.1 documentation</div></a>
+      <a href="../../../../index.html"><div class="brand">LF2I 0.4.2 documentation</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -181,7 +181,7 @@
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../../../index.html">
   
-  <span class="sidebar-brand-text">LF2I 0.4.1 documentation</span>
+  <span class="sidebar-brand-text">LF2I 0.4.2 documentation</span>
   
 </a><form class="sidebar-search-container" method="get" action="../../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
@@ -257,10 +257,11 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">tqdm</span><span class="w"> </span><span class="kn">import</span> <span class="n">tqdm</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.model_selection</span><span class="w"> </span><span class="kn">import</span> <span class="n">RandomizedSearchCV</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.metrics</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_scorer</span><span class="p">,</span> <span class="n">mean_pinball_loss</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseEstimator</span><span class="p">,</span> <span class="n">RegressorMixin</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">catboost</span><span class="w"> </span><span class="kn">import</span> <span class="n">CatBoostRegressor</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">lf2i.utils.calibration_diagnostics_inputs</span><span class="w"> </span><span class="kn">import</span> <span class="n">preprocess_train_quantile_regression</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">lf2i.utils.miscellanea</span><span class="w"> </span><span class="kn">import</span> <span class="n">select_n_jobs</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lf2i.utils.miscellanea</span><span class="w"> </span><span class="kn">import</span> <span class="n">select_n_jobs</span><span class="p">,</span> <span class="n">to_np_if_torch</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">lf2i.estimators</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractQuantileRegressor</span>
 
 
@@ -470,6 +471,163 @@
 
 
 
+<div class="viewcode-block" id="ScaledQuantileRegressor">
+<a class="viewcode-back" href="../../../../api/lf2i.estimators.torch_utils.html#lf2i.estimators.torch_utils.quantile_regressor.ScaledQuantileRegressor">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ScaledQuantileRegressor</span><span class="p">(</span><span class="n">BaseEstimator</span><span class="p">,</span> <span class="n">RegressorMixin</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Feed-forward-NN quantile regressor with input standardization and flat</span>
+<span class="sd">    extrapolation beyond the training range -- a thin, sklearn-compatible</span>
+<span class="sd">    (`BaseEstimator`/`RegressorMixin`) wrapper around `FeedForwardNN` +</span>
+<span class="sd">    `LearnerRegression` + `QuantileLoss`, usable directly with</span>
+<span class="sd">    `sklearn.model_selection.RandomizedSearchCV` (matching the `&#39;cat-gb&#39;` calibration</span>
+<span class="sd">    path&#39;s own hyperparameter-search mechanism -- see</span>
+<span class="sd">    `lf2i.calibration.critical_values.train_qr_algorithm`).</span>
+
+<span class="sd">    Standardization is data-driven: `X` is min-max scaled to `[0, 1]` using its own</span>
+<span class="sd">    training-time min/max (fit fresh in `.fit()`, reused at `.predict()` time) -- no</span>
+<span class="sd">    external bounds needed. This matters in practice: an unscaled scalar input</span>
+<span class="sd">    spanning thousands of raw units (e.g. an effective temperature in Kelvin) starves</span>
+<span class="sd">    a default-initialized `Linear`+`ReLU` stack of any useful gradient signal.</span>
+
+<span class="sd">    clamp_lo/clamp_hi: where clamp_extrapolation&#39;s flat region actually kicks</span>
+<span class="sd">    in, if set -- e.g. the caller&#39;s own grid_lo/grid_hi (a chosen percentile</span>
+<span class="sd">    of train+calib theta), not necessarily the same as _lo/_hi below (the raw</span>
+<span class="sd">    min/max of whatever theta sample X.fit() was actually called with, used</span>
+<span class="sd">    for scaling). Decoupled on purpose: the QR&#39;s own training theta sample can</span>
+<span class="sd">    span nearly the full data range even when the caller wants the flat region</span>
+<span class="sd">    to start well inside that -- leaving clamp_lo/clamp_hi at their None</span>
+<span class="sd">    default falls back to _lo/_hi, i.e. the original (pre-decoupling)</span>
+<span class="sd">    behavior, unchanged for any existing caller that doesn&#39;t set these.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    quantiles : Sequence[float], optional</span>
+<span class="sd">        Target quantile(s), by default (0.5,).</span>
+<span class="sd">    poi_dim : int, optional</span>
+<span class="sd">        Dimensionality of the parameter(s) of interest (the regressor&#39;s input), by</span>
+<span class="sd">        default 1.</span>
+<span class="sd">    hidden_layer_shapes : Sequence[int], optional</span>
+<span class="sd">        Hidden layer widths, by default (64, 64).</span>
+<span class="sd">    hidden_activation : Optional[torch.nn.Module], optional</span>
+<span class="sd">        Passed through to `FeedForwardNN`; `None` resolves to `torch.nn.ReLU()`, by</span>
+<span class="sd">        default None.</span>
+<span class="sd">    dropout_p : Optional[float], optional</span>
+<span class="sd">        Passed through to `FeedForwardNN`, by default None.</span>
+<span class="sd">    batch_norm : bool, optional</span>
+<span class="sd">        Passed through to `FeedForwardNN`, by default False.</span>
+<span class="sd">    epochs : int, optional</span>
+<span class="sd">        By default 100.</span>
+<span class="sd">    batch_size : int, optional</span>
+<span class="sd">        By default 64.</span>
+<span class="sd">    clamp_extrapolation : bool</span>
+<span class="sd">        By default True.</span>
+<span class="sd">    clamp_lo : float, optional</span>
+<span class="sd">    clamp_hi : float, optional</span>
+<span class="sd">    device : str, optional</span>
+<span class="sd">        By default &quot;cpu&quot;.</span>
+<span class="sd">    verbose : bool, optional</span>
+<span class="sd">        By default False -- quieter than `Learner`&#39;s own default, since this is</span>
+<span class="sd">        meant to also work inside a hyperparameter search where per-candidate</span>
+<span class="sd">        progress bars would be noisy.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">quantiles</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,),</span>
+        <span class="n">poi_dim</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
+        <span class="n">hidden_layer_shapes</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span>
+        <span class="n">hidden_activation</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">dropout_p</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">batch_norm</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">epochs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+        <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">64</span><span class="p">,</span>
+        <span class="n">clamp_extrapolation</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">clamp_lo</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">clamp_hi</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">device</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;cpu&quot;</span><span class="p">,</span>
+        <span class="n">verbose</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># sklearn convention: __init__ only stores constructor arguments verbatim</span>
+        <span class="c1"># (no resolving/validating here) so get_params()/set_params()/clone() work.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">quantiles</span> <span class="o">=</span> <span class="n">quantiles</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">poi_dim</span> <span class="o">=</span> <span class="n">poi_dim</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">hidden_layer_shapes</span> <span class="o">=</span> <span class="n">hidden_layer_shapes</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">hidden_activation</span> <span class="o">=</span> <span class="n">hidden_activation</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">dropout_p</span> <span class="o">=</span> <span class="n">dropout_p</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">batch_norm</span> <span class="o">=</span> <span class="n">batch_norm</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">epochs</span> <span class="o">=</span> <span class="n">epochs</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">batch_size</span> <span class="o">=</span> <span class="n">batch_size</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">clamp_extrapolation</span> <span class="o">=</span> <span class="n">clamp_extrapolation</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">clamp_lo</span> <span class="o">=</span> <span class="n">clamp_lo</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">clamp_hi</span> <span class="o">=</span> <span class="n">clamp_hi</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">device</span> <span class="o">=</span> <span class="n">device</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">=</span> <span class="n">verbose</span>
+
+        <span class="n">feedforward_nn</span> <span class="o">=</span> <span class="n">FeedForwardNN</span><span class="p">(</span>
+            <span class="n">input_d</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">poi_dim</span><span class="p">,</span>
+            <span class="n">output_d</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">quantiles</span><span class="p">),</span>
+            <span class="n">hidden_layer_shapes</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">hidden_layer_shapes</span><span class="p">),</span>
+            <span class="n">hidden_activation</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">hidden_activation</span> <span class="ow">or</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">ReLU</span><span class="p">(),</span>
+            <span class="n">dropout_p</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dropout_p</span><span class="p">,</span>
+            <span class="n">batch_norm</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">batch_norm</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">model</span> <span class="o">=</span> <span class="n">feedforward_nn</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_learner</span> <span class="o">=</span> <span class="n">LearnerRegression</span><span class="p">(</span>
+            <span class="n">model</span><span class="o">=</span><span class="n">feedforward_nn</span><span class="p">,</span>
+            <span class="n">optimizer</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">,</span>
+            <span class="n">loss</span><span class="o">=</span><span class="n">QuantileLoss</span><span class="p">(</span><span class="n">quantiles</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">quantiles</span><span class="p">)),</span>
+            <span class="n">device</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">,</span>
+            <span class="n">verbose</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">verbose</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_lo</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_hi</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+        <span class="n">span</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_hi</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lo</span><span class="p">,</span> <span class="nb">min</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">X</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lo</span><span class="p">)</span> <span class="o">/</span> <span class="n">span</span>
+
+<div class="viewcode-block" id="ScaledQuantileRegressor.fit">
+<a class="viewcode-back" href="../../../../api/lf2i.estimators.torch_utils.html#lf2i.estimators.torch_utils.quantile_regressor.ScaledQuantileRegressor.fit">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">y</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;ScaledQuantileRegressor&quot;</span><span class="p">:</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="n">X</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">to_np_if_torch</span><span class="p">(</span><span class="n">X</span><span class="p">))</span>
+        <span class="n">y</span> <span class="o">=</span> <span class="n">y</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">to_np_if_torch</span><span class="p">(</span><span class="n">y</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_lo</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">amin</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_hi</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">amax</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_learner</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+            <span class="n">X</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_scale</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">float</span><span class="p">()),</span>
+            <span class="n">y</span><span class="o">=</span><span class="n">y</span><span class="p">,</span>
+            <span class="n">epochs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">epochs</span><span class="p">,</span>
+            <span class="n">batch_size</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">batch_size</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span></div>
+
+
+<div class="viewcode-block" id="ScaledQuantileRegressor.predict">
+<a class="viewcode-back" href="../../../../api/lf2i.estimators.torch_utils.html#lf2i.estimators.torch_utils.quantile_regressor.ScaledQuantileRegressor.predict">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">predict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;By default (clamp_extrapolation=True, the CatBoost-matching behavior --</span>
+<span class="sd">        see __init__), X is clamped before being fed to the network, so predictions</span>
+<span class="sd">        outside the clamp range are a CONSTANT extrapolant (whatever the boundary</span>
+<span class="sd">        predicts) rather than the network&#39;s raw, unconstrained -- and potentially</span>
+<span class="sd">        non-monotonic -- output. The clamp range is [self.clamp_lo, self.clamp_hi]</span>
+<span class="sd">        when those are set (e.g. to the caller&#39;s own chosen grid bounds); otherwise</span>
+<span class="sd">        it falls back to [self._lo, self._hi] (the training data&#39;s own raw min/max,</span>
+<span class="sd">        the original pre-decoupling behavior). Existing pickled instances predate</span>
+<span class="sd">        both attributes; getattr defaults them to that same fallback rather than</span>
+<span class="sd">        raising.&quot;&quot;&quot;</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="n">X</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">to_np_if_torch</span><span class="p">(</span><span class="n">X</span><span class="p">))</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;clamp_extrapolation&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">):</span>
+            <span class="n">clamp_lo</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;clamp_lo&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="n">clamp_hi</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;clamp_hi&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="n">lo</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lo</span> <span class="k">if</span> <span class="n">clamp_lo</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">clamp_lo</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_lo</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_lo</span><span class="o">.</span><span class="n">device</span><span class="p">)</span><span class="o">.</span><span class="n">expand_as</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_lo</span><span class="p">)</span>
+            <span class="n">hi</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_hi</span> <span class="k">if</span> <span class="n">clamp_hi</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">clamp_hi</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_hi</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_hi</span><span class="o">.</span><span class="n">device</span><span class="p">)</span><span class="o">.</span><span class="n">expand_as</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_hi</span><span class="p">)</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="nb">min</span><span class="o">=</span><span class="n">lo</span><span class="p">,</span> <span class="nb">max</span><span class="o">=</span><span class="n">hi</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_learner</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_scale</span><span class="p">(</span><span class="n">X</span><span class="p">))</span></div>
+</div>
+
+
+
 <div class="viewcode-block" id="LearnerClassification">
 <a class="viewcode-back" href="../../../../api/lf2i.estimators.torch_utils.html#lf2i.estimators.torch_utils.quantile_regressor.LearnerClassification">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">LearnerClassification</span><span class="p">(</span><span class="n">Learner</span><span class="p">):</span>
@@ -524,7 +682,7 @@
       
     </aside>
   </div>
-</div><script src="../../../../_static/documentation_options.js?v=c87aa342"></script>
+</div><script src="../../../../_static/documentation_options.js?v=ff822928"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -1,5 +1,7 @@
 [![PyPI](https://img.shields.io/pypi/v/lf2i)](https://pypi.org/project/lf2i/)
-[![GitHub](https://img.shields.io/github/license/lee-group-cmu/lf2i)](./LICENSE.txt)
+[![Python](https://img.shields.io/pypi/pyversions/lf2i)](https://pypi.org/project/lf2i/)
+[![Docs](https://img.shields.io/badge/docs-online-blue)](https://lee-group-cmu.github.io/lf2i/)
+[![License](https://img.shields.io/github/license/lee-group-cmu/lf2i)](https://github.com/lee-group-cmu/lf2i/blob/main/LICENSE.txt)
 
 # `lf2i`: Likelihood-Free Frequentist-Bayes Inference
 
@@ -75,5 +77,5 @@ If you want to contribute, feel free to open an issue and/or a pull request.
 LF2I is based on the following research articles:\
     - [Confidence sets and hypothesis testing in a likelihood-free inference setting (ICML 2020)](http://proceedings.mlr.press/v119/dalmasso20a/dalmasso20a.pdf)\
     - [Simulation-Based Inference with Waldo: Confidence Regions by Leveraging Prediction Algorithms and Posterior Estimators for Inverse Problems (AISTATS 2023)](https://arxiv.org/pdf/2205.15680.pdf)\
-    - [Likelihood-free frequentist inference: bridging classical statistics and machine learning for reliable simulator-based inference (Electron. J. Statist., 2025)](10.1214/24-EJS2307)\
+    - [Likelihood-free frequentist inference: bridging classical statistics and machine learning for reliable simulator-based inference (Electron. J. Statist., 2025)](https://doi.org/10.1214/24-EJS2307)\
     - [Trustworthy scientific inference with generative models (Mach. Learn.: Sci. Technol., 2026)](10.1088/2632-2153/ae67cd)

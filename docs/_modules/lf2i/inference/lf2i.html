@@ -5,7 +5,7 @@
     <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html">
 
     <!-- Generated with Sphinx 9.0.4 and Furo 2025.12.19 -->
-        <title>lf2i.inference.lf2i - LF2I 0.4.1 documentation</title>
+        <title>lf2i.inference.lf2i - LF2I 0.4.2 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d111a655" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo.css?v=7bdb33bb" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
@@ -160,7 +160,7 @@
       </label>
     </div>
     <div class="header-center">
-      <a href="../../../index.html"><div class="brand">LF2I 0.4.1 documentation</div></a>
+      <a href="../../../index.html"><div class="brand">LF2I 0.4.2 documentation</div></a>
     </div>
     <div class="header-right">
       <div class="theme-toggle-container theme-toggle-header">
@@ -181,7 +181,7 @@
       
       <div class="sidebar-sticky"><a class="sidebar-brand" href="../../../index.html">
   
-  <span class="sidebar-brand-text">LF2I 0.4.1 documentation</span>
+  <span class="sidebar-brand-text">LF2I 0.4.2 documentation</span>
   
 </a><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
@@ -482,9 +482,9 @@
         <span class="n">test_statistics_x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">test_statistic</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">evaluation_grid</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s1">&#39;confidence_sets&#39;</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">calibration_method</span> <span class="o">==</span> <span class="s1">&#39;critical-values&#39;</span><span class="p">:</span>
-            <span class="n">critical_values</span> <span class="o">=</span> <span class="n">to_np_if_pd</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">calibration_model</span><span class="p">[</span><span class="n">calib_dict_key</span><span class="p">]</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span>
+            <span class="n">critical_values</span> <span class="o">=</span> <span class="n">to_np_if_torch</span><span class="p">(</span><span class="n">to_np_if_pd</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">calibration_model</span><span class="p">[</span><span class="n">calib_dict_key</span><span class="p">]</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span>
                 <span class="n">preprocess_predict_quantile_regression</span><span class="p">(</span><span class="n">evaluation_grid</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">calibration_model</span><span class="p">[</span><span class="n">calib_dict_key</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">test_statistic</span><span class="o">.</span><span class="n">param_dim</span><span class="p">)</span>
-            <span class="p">))</span>
+            <span class="p">)))</span>
             <span class="n">p_values</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
@@ -1199,7 +1199,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=c87aa342"></script>
+</div><script src="../../../_static/documentation_options.js?v=ff822928"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
